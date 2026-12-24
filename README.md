@@ -1,5 +1,131 @@
-# gultis
-Various utilities for gshop framework
+# gutils
+
+Utility library for Django projects built on the "GShop" web engine: admin views, forms, widgets and table
+columns, Jinja2 template functions, thumbnails, file import and export, text and number helpers, Telegram alerts.
+The import name and the package name are `gutils`.
+
+## Requirements
+
+- Python 3.7 or newer, Django 3.2 or newer. The Telegram tests pass on Python 3.7 with Django 3.2 up to
+  Python 3.14 with Django 6.0; the other modules have no tests.
+- `Unidecode`. **`import gutils` fails without it**, and the package does not install it for you.
+- Other packages, only for the modules that import them (see [Modules](#modules)). The package metadata declares
+  only Django, so a project lists the rest in its own dependencies.
+
+## Installation
+
+The package is installed from git.
+
+With uv, in `pyproject.toml`:
+
+```toml
+[project]
+dependencies = ["gutils", "Unidecode"]
+
+[tool.uv.sources]
+gutils = { git = "https://github.com/gandriyko/gutils.git" }
+```
+
+`uv.lock` keeps the exact commit. To get a newer one: `uv lock --upgrade-package gutils`.
+
+With pip, in `requirements.txt`:
+
+```
+Unidecode
+git+https://github.com/gandriyko/gutils.git
+```
+
+Without a version this installs the current `master`. Add a tag or a commit to fix it:
+`git+https://github.com/gandriyko/gutils.git@<tag or commit>`.
+
+### Django settings
+
+- Add `'gutils'` to `INSTALLED_APPS` to use its model (`AdminViewConfModel`), migrations, views, templates,
+  static files and translations (`uk`, `ru`). This needs `Pillow`, `django-modeltranslation`,
+  `django-ajax-selects` and `requests`; the views and templates also need `django_jinja`.
+- The templates in `gutils/templates` are Jinja2 templates for the `django_jinja` backend.
+- `gutils.context_processors.variables` needs `gutils.middleware.BaseMiddleware`, which sets `request.is_popup`.
+- `gutils.admin.urls` has the URLs of the item change, item delete and image list views and of the JavaScript
+  translations.
+
+## Modules
+
+"Needs" lists the packages that the import of the module loads, besides Django and `Unidecode`.
+
+| Module | Contents | Needs |
+| --- | --- | --- |
+| `gutils` | `Struct`, `to_int`, `get_name`, `get_attribute`, `to_dict`, `is_bot`, `instance_as_dict` and other helpers | |
+| `gutils.admin` | Views to change and delete an item, import a file, manage images; their URLs | as `gutils.views` |
+| `gutils.archiver` | Unpack zip, 7z, rar, gz and pack zip with external programs | `requests` |
+| `gutils.cache`, `gutils.lru_cache` | `cached`, `cached_by_key`, `lru_cache` with a timeout | |
+| `gutils.caches` | `FileFolderBasedCache`: file cache with subfolders | |
+| `gutils.columns`, `gutils.tables` | Table columns for the list views, `Table` | `Pillow`, `django_jinja`, `requests` |
+| `gutils.context_processors` | `variables` for the templates | |
+| `gutils.dates` | Date ranges, date filters, working days | `pytz` for `utc_to_local` |
+| `gutils.db` | `server_side_cursor` | `mysqlclient` for MySQL |
+| `gutils.debug.panels` | Templates panel for Django Debug Toolbar | `django-debug-toolbar` |
+| `gutils.decimals`, `gutils.numbers` | Decimal arithmetic and format, money in words (`uk`, `ru`) | |
+| `gutils.decorators` | `safe`, `save_path`, `duplicate_protection` | |
+| `gutils.emails` | Attachments from an IMAP mailbox, `check_email` | |
+| `gutils.exports` | `export_to_file` | `pyexcelerate`, `xlwt` |
+| `gutils.factories`, `gutils.faker` | Random phone numbers for test data | `factory_boy`; `Faker` |
+| `gutils.files` | Uploads, file names, file hashes | `requests` |
+| `gutils.forms`, `gutils.widgets` | Base forms, `FilterForm`, form fields, widgets | `Pillow`, `requests`; forms: `django-modeltranslation` |
+| `gutils.images` | `ImageField`, `ImageModel`, resize, thumbnails | `Pillow`, `requests` |
+| `gutils.lists`, `gutils.querysets` | Split lists; iterate over large querysets, `get_object_or_None` | |
+| `gutils.middleware` | `BaseMiddleware`, `XRealIPMiddleware` | |
+| `gutils.models` | Model fields, `ChangedModelMixin`, `AdminViewConfModel` | `Pillow`, `django-modeltranslation`, `django-ajax-selects`, `requests` |
+| `gutils.profiler` | `ProfileMiddleware`: works with `DEBUG` and `?prof` | |
+| `gutils.reader` | Read Excel, HTML, CSV and DBF tables | `openpyxl`, `xlrd`, `dbf` |
+| `gutils.request`, `gutils.shortcuts` | `is_ajax`, `is_hx`; `get_page`, `get_ip`, `get_referer`, `response_json` | |
+| `gutils.select2` | Select widgets and fields that load options with AJAX | |
+| `gutils.signals` | `post_delete`, `post_change`, `pre_init_view`, `post_init_view` | |
+| `gutils.sphinx` | `SphinxConnector` for SphinxQL | `mysqlclient` |
+| `gutils.spider` | `Spider`: HTTP client | `requests`, `user-agent` |
+| `gutils.staticfiles` | Static files storage with the manifest in `BASE_DIR/private` | |
+| `gutils.strings` | Slugs, phones, article numbers, plain text | |
+| `gutils.systems` | Run commands, download files, FTP | `requests` |
+| `gutils.telegram` | [Telegram alerts](#telegram-alerts) and a safe 500 page | `requests` to send |
+| `gutils.templatetags.gutils_tags` | Jinja2 functions and filters | `django_jinja`, `Pillow`, `requests` |
+| `gutils.urls` | `replace_url`, `patch_urls`: replace the view of a named URL | |
+| `gutils.users` | Checks of the user type, log in and log out | |
+| `gutils.validators` | Phone, name, birthday, email, image | `dnspython` for `validate_email` |
+| `gutils.views` | List, detail, edit, form and action views for the site and the admin | as `gutils.models`, `django_jinja` |
+
+## Settings
+
+Every setting is read only by the code named here. "None" means there is no default: that code raises
+`AttributeError` if the setting is missing.
+
+| Setting | Default | Used by |
+| --- | --- | --- |
+| `GUTILS_ADMIN_INDEX` | none | Edit and form views: where to go if there is no referer |
+| `GUTILS_ALLOWED_PHONES` | none | `validate_phone`: list of allowed first 5 digits as integers, empty = all |
+| `GUTILS_ARCHIVER_NAME` | none | `archiver.pack_file`: the 7z command |
+| `GUTILS_IMAGE_QUALITY` | `85` | `images.save_image` |
+| `GUTILS_ITEMS_PER_PAGE` | `30` in `get_page`, `50` in `AdminListView` | Page size |
+| `GUTILS_MAX_NUMBER_LENGTH` | `40` | `strings.clean_number` |
+| `GUTILS_SPHINXQL_HOST`, `GUTILS_SPHINXQL_PORT` | `127.0.0.1`, `9306` | `SphinxConnector` |
+| `GUTILS_TELEGRAM_SITENAME` | `SITENAME`, else `Site` | `TelegramHandler` |
+| `GUTILS_TEMPLATE_PREFIX` | `gutils` | Template names of `ItemListView` and `ItemDetailView` |
+| `GUTILS_WORKING_DAYS` | none | `dates.working_days`, `add_working_days`: working days in a week, from Monday |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | empty | `gutils.telegram` |
+| `ADMIN_LOGIN_URL` | `LOGIN_URL` | `PermissionMixin` |
+| `CAPTCHA_LENGTH` | `4` | `random_digit_challenge` |
+| `DEFAULT_CACHE_TIME` | `60` | `cache.decorators.cached`, seconds |
+| `DOMAIN` | none | Context processor, `get_next_url`, `absolute_url` and other template functions, thumbnails, `validate_email` |
+| `HIDDEN_COUNTRIES` | none | `allowed_country` |
+| `IMAGES_PREFIX` | none | `ImageListView`: image folder in `MEDIA_ROOT` |
+| `LANGUAGES_REGION` | `{}` | Context processor: region of each language |
+| `REMOTE_ADDR` | none | `get_ip`: name of the `request.META` key with the client address |
+| `SHOP_ALLOWED_FORMATS` | none | `AdminFileImportView`: allowed file extensions |
+| `SITENAME` | none in templates | `sitename` template function, `TelegramHandler` |
+| `SITE_SCHEMA` | none | `site_url` template function: text before `DOMAIN`, for example `https://` |
+| `WATERMARK` | no watermark | `images.resize` with `watermark`: path of the image |
+
+`BASE_DIR` is needed by `gutils.staticfiles` and shortens the file paths in Telegram alerts. The code also reads
+these standard Django settings: `AUTH_USER_MODEL`, `DATABASES`, `DEBUG`, `FILE_UPLOAD_TEMP_DIR`, `INSTALLED_APPS`,
+`LANGUAGES`, `LANGUAGE_CODE`, `LOGIN_URL`, `MEDIA_ROOT`, `MEDIA_URL`, `SECRET_KEY`, `TIME_ZONE`.
 
 ## Telegram alerts
 
@@ -84,6 +210,41 @@ except Exception as e:
 are sent at most once per `cooldown` (seconds, 3600 by default); without a `key` every alert is sent.
 Do not put email addresses, passwords or message contents into the text.
 
+## Development
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/): `pyproject.toml` and `uv.lock`.
+
+```sh
+uv sync                    # create .venv with the dev group, Python from .python-version
+uv sync --group mysql      # also mysqlclient: it is compiled and needs the MySQL client library
+uvx flake8 <changed files> # settings are in .flake8
+uv build                   # wheel and sdist in dist/
+```
+
+The dependency groups are only for development. A project that installs gutils does not get them.
+
 ### Tests
 
-`python -m unittest tests/test_telegram.py` (needs `Django`, `requests` and `Unidecode`; sends nothing to Telegram).
+The tests cover `gutils.telegram`. They send nothing to Telegram.
+
+```sh
+uv run python -m unittest tests/test_telegram.py
+```
+
+On other versions (uv has no Python 3.7, use the `python:3.7-slim` Docker image for it):
+
+```sh
+uv run --isolated --no-dev --group test -p 3.8 --with 'Django~=3.2.0' python -m unittest tests/test_telegram.py
+uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m unittest tests/test_telegram.py
+```
+
+### Release
+
+Projects that install gutils without a tag get `master` at their next install or lock upgrade, so a push to
+`master` is a release.
+
+1. Change the version in `VERSION`. It is the only place with the version.
+2. Run `uv lock --check` and the tests, also on the oldest and the newest versions.
+3. Run `uv build` and check that the wheel has the templates, static files, translations and migrations.
+4. Commit and push to `master`.
+5. If a project needs a fixed version, add a tag equal to `VERSION`, for example `0.7.15`, and push it.

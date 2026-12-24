@@ -1,3 +1,72 @@
 [build-system]
-requires = ['setuptools>=40.8.0']
-build-backend = 'setuptools.build_meta'
+requires = ["setuptools>=62.6"]  # 61.0 loses the templates and static files
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gutils"
+dynamic = ["version"]  # from the VERSION file
+description = 'Python Utility Libraries for "GShop" web-engine'
+readme = "README.md"
+authors = [{ name = "Andrew G" }]
+requires-python = ">=3.7"
+classifiers = [
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Framework :: Django",
+    "License :: OSI Approved :: MIT License",
+]
+# Projects install gutils from git: a new or a stricter requirement here can break them.
+dependencies = [
+    "Django>=3.2",
+    'importlib-metadata; python_version < "3.8"',
+]
+
+[project.urls]
+Homepage = "https://github.com/gandriyko/gutils"
+
+[dependency-groups]
+test = [
+    "requests==2.28.1",
+    "Unidecode==1.3.4",
+]
+dev = [
+    { include-group = "test" },
+    "beautifulsoup4==4.12.3",
+    "Django==5.2.15",
+    "django_jinja==2.11.0",
+    "factory_boy",
+    "Jinja2==3.1.6",
+    "MarkupSafe==2.1.5",
+    "openpyxl==3.0.10",
+    "user-agent==0.1.10",
+    "xlrd==2.0.1",
+]
+# Not in dev: it is compiled and needs the MySQL client library.
+mysql = ["mysqlclient==2.2.7"]
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["gutils", "gutils.*"]
+
+[tool.uv]
+# Rebuild the project when the version changes, not only when this file does.
+cache-keys = [{ file = "pyproject.toml" }, { file = "VERSION" }]
+
+[tool.uv.dependency-groups]
+dev = { requires-python = ">=3.10" }  # Django 5.2
+mysql = { requires-python = ">=3.8" }

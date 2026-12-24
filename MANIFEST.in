@@ -1,1 +1,3 @@
+include VERSION
 recursive-include gutils *
+global-exclude *.py[cod]
