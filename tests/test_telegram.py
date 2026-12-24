@@ -48,7 +48,7 @@ class SilentCache:
     delete = get
 
 
-@override_settings(TELEGRAM_BOT_TOKEN=TOKEN, TELEGRAM_CHAT_ID='42', SITENAME='Shop')
+@override_settings(TELEGRAM_BOT_TOKEN=TOKEN, TELEGRAM_CHAT_ID='42', DOMAIN='shop.com', SITENAME='Shop')
 class TelegramTestCase(SimpleTestCase):
 
     def setUp(self):
@@ -78,7 +78,43 @@ class SendAlertTest(TelegramTestCase):
         self.assertFalse(send_alert('two', key='a'))
         self.assertTrue(send_alert('three', key='b'))
         self.assertTrue(send_alert('four') and send_alert('five'))
-        self.assertEqual(self.sent, ['one', 'three', 'four', 'five'])
+        self.assertEqual(self.sent, ['shop.com: one', 'shop.com: three', 'shop.com: four', 'shop.com: five'])
+
+    def test_sitename(self):
+        with override_settings(GUTILS_TELEGRAM_SITENAME='Own'):
+            send_alert('text')
+        send_alert('text')
+        with override_settings():
+            del settings.DOMAIN
+            send_alert('text')
+            del settings.SITENAME
+            send_alert('text')
+        self.assertEqual(self.sent, ['Own: text', 'shop.com: text', 'Shop: text', 'Site: text'])
+
+    def test_sites_with_one_cache(self):
+        for broken in (None, BrokenCache()):
+            with self.subTest(broken=broken), mock.patch.object(telegram, 'cache', broken or cache):
+                self.sent.clear()
+                for text in ('one', 'two'):
+                    for domain in ('a.com', 'b.com'):
+                        with override_settings(DOMAIN=domain):
+                            send_alert(text, key='a')
+                self.assertEqual(self.sent, ['a.com: one', 'b.com: one'])
+                with override_settings(DOMAIN='a.com'):
+                    telegram.forget('a')
+                    self.assertTrue(send_alert('three', key='a'))
+                with override_settings(DOMAIN='b.com'):
+                    self.assertFalse(send_alert('three', key='a'))
+
+    @override_settings(GUTILS_TELEGRAM_SITENAME='Мій сайт ' * 50)
+    def test_cache_key_is_valid_for_memcached(self):
+        memcached = mock.Mock()
+        with mock.patch.object(telegram, 'cache', memcached):
+            telegram.is_repeated('ключ з пробілом ' * 50, 60)
+            telegram.forget('ключ з пробілом ' * 50)
+        key = memcached.add.call_args[0][0]
+        self.assertRegex(key, r'^[!-~]{1,100}$')  # Django adds KEY_PREFIX, the limit is 250
+        self.assertEqual(memcached.delete.call_args[0][0], key)
 
     def test_off_with_empty_settings(self):
         for name in ('TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'):
@@ -191,8 +227,8 @@ class TelegramHandlerTest(TelegramTestCase):
             response = self.get()
             self.assertContains(response, 'Error page 500', status_code=500)
         self.assertEqual(len(self.sent), 1)
-        self.assertRegex(self.sent[0], r'^Shop: помилка на сайті\. ValueError, tests/test_telegram\.py:\d+\n'
-                                       r'Сторінка: GET /fail/$')
+        self.assertRegex(self.sent[0], r'^shop\.com: помилка на сайті\. ValueError, tests/test_telegram\.py:\d+\n'
+                                       r'Сторінка: GET http://testserver/fail/$')
 
     def test_error_is_reported_when_error_page_fails(self):
         with self.assertLogs('gutils.telegram') as logs:
@@ -221,14 +257,29 @@ class TelegramHandlerTest(TelegramTestCase):
         with override_settings(GUTILS_TELEGRAM_SITENAME='Own'):
             self.emit(status_code=500)
         with override_settings():
-            del settings.SITENAME
+            del settings.DOMAIN, settings.SITENAME
             self.emit(status_code=503)
         self.assertEqual(self.sent, ['Own: помилка на сайті. HTTP 500\nСторінка: -',
                                      'Site: помилка на сайті. HTTP 503\nСторінка: -'])
 
+    @override_settings(ALLOWED_HOSTS=['.shop.com'])
+    def test_page_has_the_host_of_the_request(self):
+        def report(path, **kwargs):
+            record = logging.LogRecord('django.request', logging.ERROR, 'x.py', 1, 'text', (), None)
+            record.status_code, record.request = 500, RequestFactory().get(path, **kwargs)
+            TelegramHandler().handle(record)
+            return self.sent[-1].split('Сторінка: ')[1]
+
+        self.assertEqual(report('/uk/?token=1', HTTP_HOST='bags.shop.com', secure=True),
+                         'GET https://bags.shop.com/uk/')
+        self.assertEqual(report('/uk/', HTTP_HOST='shop.com'), 'GET http://shop.com/uk/')
+        # A host that is not allowed is a text from the client: it must not get into the chat.
+        self.assertEqual(report('/uk/', HTTP_HOST='evil.com'), 'GET /uk/')
+        self.assertEqual(len(self.sent), 3)
+
     def test_record_of_another_logger(self):
         self.emit(request=object())
-        self.assertEqual(self.sent, ['Shop: помилка на сайті. ERROR, test:10\nСторінка: -'])
+        self.assertEqual(self.sent, ['shop.com: помилка на сайті. ERROR, test:10\nСторінка: -'])
 
     def test_failed_alert_is_not_reported(self):
         """The handler can be on the root logger."""

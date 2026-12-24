@@ -105,20 +105,20 @@ Every setting is read only by the code named here. "None" means there is no defa
 | `GUTILS_ITEMS_PER_PAGE` | `30` in `get_page`, `50` in `AdminListView` | Page size |
 | `GUTILS_MAX_NUMBER_LENGTH` | `40` | `strings.clean_number` |
 | `GUTILS_SPHINXQL_HOST`, `GUTILS_SPHINXQL_PORT` | `127.0.0.1`, `9306` | `SphinxConnector` |
-| `GUTILS_TELEGRAM_SITENAME` | `SITENAME`, else `Site` | `TelegramHandler` |
+| `GUTILS_TELEGRAM_SITENAME` | `DOMAIN`, else `SITENAME`, else `Site` | `gutils.telegram` |
 | `GUTILS_TEMPLATE_PREFIX` | `gutils` | Template names of `ItemListView` and `ItemDetailView` |
 | `GUTILS_WORKING_DAYS` | none | `dates.working_days`, `add_working_days`: working days in a week, from Monday |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | empty | `gutils.telegram` |
 | `ADMIN_LOGIN_URL` | `LOGIN_URL` | `PermissionMixin` |
 | `CAPTCHA_LENGTH` | `4` | `random_digit_challenge` |
 | `DEFAULT_CACHE_TIME` | `60` | `cache.decorators.cached`, seconds |
-| `DOMAIN` | none; optional in `get_next_url` | Context processor, `get_next_url` (host allowed besides the host of the request), `absolute_url` and other template functions, thumbnails, `validate_email` |
+| `DOMAIN` | none; optional in `get_next_url` and `gutils.telegram` | Context processor, `get_next_url` (host allowed besides the host of the request), `absolute_url` and other template functions, thumbnails, `validate_email`, `gutils.telegram` |
 | `HIDDEN_COUNTRIES` | none | `allowed_country` |
 | `IMAGES_PREFIX` | none | `ImageListView`: image folder in `MEDIA_ROOT` |
 | `LANGUAGES_REGION` | `{}` | Context processor: region of each language |
 | `REMOTE_ADDR` | `REMOTE_ADDR` | `get_ip`: name of the `request.META` key with the client address |
 | `SHOP_ALLOWED_FORMATS` | none | `AdminFileImportView`: allowed file extensions |
-| `SITENAME` | none in templates | `sitename` template function, `TelegramHandler` |
+| `SITENAME` | none in templates | `sitename` template function, `gutils.telegram` |
 | `SITE_SCHEMA` | none | `site_url` template function: text before `DOMAIN`, for example `https://` |
 | `WATERMARK` | no watermark | `images.resize` with `watermark`: path of the image |
 
@@ -137,12 +137,21 @@ It needs the `requests` package. Alerts are off until both the token and the cha
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | empty | Token of the bot. Keep it out of the repository. |
 | `TELEGRAM_CHAT_ID` | empty | Chat that gets the alerts. |
-| `GUTILS_TELEGRAM_SITENAME` | `SITENAME`, else `Site` | Site name in the error alerts. |
+| `GUTILS_TELEGRAM_SITENAME` | `DOMAIN`, else `SITENAME`, else `Site` | Site name at the start of every alert. |
+
+### One bot for several sites
+
+Set the same `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in every project. Every alert starts with the name of
+its site, for example `proua.org: помилка на сайті. ...`, so the names must be different: set
+`GUTILS_TELEGRAM_SITENAME` where `DOMAIN` is missing or the same, for example on a test copy of a site.
+Repeats are counted for each site name separately, also if the sites share one cache.
 
 ### Server errors
 
 `TelegramHandler` reports the errors that Django logs to `django.request`: the exception type, the file and
-line, the method and the path. It does not send the exception text or the query string.
+line, the method and the address of the page. It does not send the exception text or the query string.
+The address has the host of the request, so a site with several domains shows where the error happened:
+`GET https://bags.shop.com/uk/`. A host that is not in `ALLOWED_HOSTS` is left out.
 The same error is sent at most once per hour.
 
 ```python
@@ -202,11 +211,11 @@ from gutils.telegram import describe_exception, send_alert
 try:
     update_rates()
 except Exception as e:
-    send_alert(f'Shop: курси не оновлено. {describe_exception(e)}', key='rates', cooldown=24 * 3600)
+    send_alert(f'курси не оновлено. {describe_exception(e)}', key='rates', cooldown=24 * 3600)
 ```
 
-`send_alert` sends the text as given, returns `True` on success and never raises. Alerts with the same `key`
-are sent at most once per `cooldown` (seconds, 3600 by default); without a `key` every alert is sent.
+`send_alert` adds the site name before the text (`shop.com: курси не оновлено. ...`), so do not put it into the
+text. It returns `True` on success and never raises. Alerts with the same `key` are sent at most once per `cooldown` (seconds, 3600 by default); without a `key` every alert is sent.
 Do not put email addresses, passwords or message contents into the text.
 
 ## Development
