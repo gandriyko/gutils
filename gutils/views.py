@@ -23,6 +23,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.functional import cached_property
 from django.utils import formats
 from django.utils.html import escape
+from django.utils.http import escape_leading_slashes
 from django.http import Http404
 from django.core.mail import mail_admins
 from gutils.forms import ModelForm
@@ -31,7 +32,7 @@ from gutils import to_int, get_attribute, get_name
 from gutils.request import is_ajax
 from gutils.strings import upper_first
 from gutils.users import is_superuser, is_user
-from gutils.shortcuts import get_referer, close_view
+from gutils.shortcuts import get_referer, get_same_site_url, close_view
 from gutils.columns import Column
 from gutils.models import AdminViewConfModel
 from gutils.signals import pre_init_view, post_init_view
@@ -43,6 +44,7 @@ import time
 import hashlib
 import random
 import pickle
+from urllib.parse import quote
 
 
 logger = logging.getLogger(__name__)
@@ -58,7 +60,7 @@ class LoggedUserMixin(object):
         if not is_user(request.user):
             if is_ajax(request):
                 raise PermissionDenied()
-            return redirect('%s?next=%s' % (self.get_login_url(), request.get_full_path()))
+            return redirect('%s?next=%s' % (self.get_login_url(), quote(request.get_full_path())))
         return super(LoggedUserMixin, self).dispatch(request, *args, **kwargs)
 
 
@@ -131,7 +133,7 @@ class PermissionMixin(object):
             url = self.get_admin_login_url()
             if url is False:
                 raise PermissionDenied()
-            return redirect('%s?next=%s' % (self.get_admin_login_url(), request.get_full_path()))
+            return redirect('%s?next=%s' % (self.get_admin_login_url(), quote(request.get_full_path())))
         return super(PermissionMixin, self).dispatch(request, *args, **kwargs)
 
 
@@ -179,8 +181,9 @@ class EditFormMixin(TitleMixin, ListLinkMixin):
         return self.formset_title
 
     def get_success_url(self):
-        if hasattr(self, 'form') and self.form.cleaned_data.get('next'):
-            return self.form.cleaned_data.get('next')
+        next_url = get_same_site_url(self.request, self.form.cleaned_data.get('next')) if hasattr(self, 'form') else ''
+        if next_url:
+            return next_url
         if self.success_url:
             return self.success_url
         return reverse_lazy('admin-%s-list' % self.model._meta.model_name)
@@ -774,7 +777,7 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
                 del queries[request.url_name]
                 request.session['queries'] = queries
                 request.session.modified = True
-                return redirect('%s?%s' % (request.path, query))
+                return redirect('%s?%s' % (escape_leading_slashes(request.path), query))
             query = request.GET.urlencode()
             if query and query != queries.get(request.url_name):
                 queries[request.url_name] = query
@@ -1291,7 +1294,7 @@ class AdminItemDeleteView(PermissionMixin, TemplateView):
         self.get_object()
         self.do_delete()
         timeout = 0
-        return close_view(self.request, next=self.request.POST.get('next') or '/admin',
+        return close_view(self.request, next=get_same_site_url(request, request.POST.get('next')) or '/admin',
                           timeout=timeout, popup=request.is_popup)
 
     def do_delete(self):

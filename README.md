@@ -76,7 +76,7 @@ Without a version this installs the current `master`. Add a tag or a commit to f
 | `gutils.models` | Model fields, `ChangedModelMixin`, `AdminViewConfModel` | `Pillow`, `django-modeltranslation`, `django-ajax-selects`, `requests` |
 | `gutils.profiler` | `ProfileMiddleware`: works with `DEBUG` and `?prof` | |
 | `gutils.reader` | Read Excel, HTML, CSV and DBF tables | `openpyxl`, `xlrd`, `dbf` |
-| `gutils.request`, `gutils.shortcuts` | `is_ajax`, `is_hx`; `get_page`, `get_ip`, `get_referer`, `response_json` | |
+| `gutils.request`, `gutils.shortcuts` | `is_ajax`, `is_hx`; `get_page`, `get_ip`, `get_referer`, `get_same_site_url`, `response_json` | |
 | `gutils.select2` | Select widgets and fields that load options with AJAX | |
 | `gutils.signals` | `post_delete`, `post_change`, `pre_init_view`, `post_init_view` | |
 | `gutils.sphinx` | `SphinxConnector` for SphinxQL | `mysqlclient` |
@@ -107,16 +107,17 @@ Every setting is read only by the code named here. "None" means there is no defa
 | `GUTILS_SPHINXQL_HOST`, `GUTILS_SPHINXQL_PORT` | `127.0.0.1`, `9306` | `SphinxConnector` |
 | `GUTILS_TELEGRAM_SITENAME` | `DOMAIN`, else `SITENAME`, else `Site` | `gutils.telegram` |
 | `GUTILS_TEMPLATE_PREFIX` | `gutils` | Template names of `ItemListView` and `ItemDetailView` |
+| `GUTILS_TRUST_FORWARDED_FOR` | `False` | `get_ip`: use the first value of `X-Forwarded-For` if the header in `REMOTE_ADDR` has no address |
 | `GUTILS_WORKING_DAYS` | none | `dates.working_days`, `add_working_days`: working days in a week, from Monday |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | empty | `gutils.telegram` |
 | `ADMIN_LOGIN_URL` | `LOGIN_URL` | `PermissionMixin` |
 | `CAPTCHA_LENGTH` | `4` | `random_digit_challenge` |
 | `DEFAULT_CACHE_TIME` | `60` | `cache.decorators.cached`, seconds |
-| `DOMAIN` | none; optional in `get_next_url` and `gutils.telegram` | Context processor, `get_next_url` (host allowed besides the host of the request), `absolute_url` and other template functions, thumbnails, `validate_email`, `gutils.telegram` |
+| `DOMAIN` | none; optional in `get_next_url` and `gutils.telegram` | Context processor, `get_next_url` (host allowed besides the host of the request, also in `get_same_site_url`), `absolute_url` and other template functions, thumbnails, `validate_email`, `gutils.telegram` |
 | `HIDDEN_COUNTRIES` | none | `allowed_country` |
 | `IMAGES_PREFIX` | none | `ImageListView`: image folder in `MEDIA_ROOT` |
 | `LANGUAGES_REGION` | `{}` | Context processor: region of each language |
-| `REMOTE_ADDR` | `REMOTE_ADDR` | `get_ip`: name of the `request.META` key with the client address |
+| `REMOTE_ADDR` | `REMOTE_ADDR` | `get_ip`: name of the `request.META` key with the client address, see [Visitor address](#visitor-address) |
 | `SHOP_ALLOWED_FORMATS` | none | `AdminFileImportView`: allowed file extensions |
 | `SITENAME` | none in templates | `sitename` template function, `gutils.telegram` |
 | `SITE_SCHEMA` | none | `site_url` template function: text before `DOMAIN`, for example `https://` |
@@ -125,6 +126,35 @@ Every setting is read only by the code named here. "None" means there is no defa
 `BASE_DIR` is needed by `gutils.staticfiles` and shortens the file paths in Telegram alerts. The code also reads
 these standard Django settings: `AUTH_USER_MODEL`, `DATABASES`, `DEBUG`, `FILE_UPLOAD_TEMP_DIR`, `INSTALLED_APPS`,
 `LANGUAGES`, `LANGUAGE_CODE`, `LOGIN_URL`, `MEDIA_ROOT`, `MEDIA_URL`, `SECRET_KEY`, `TIME_ZONE`.
+
+## Visitor address
+
+`gutils.shortcuts.get_ip(request)` returns a valid IPv4 or IPv6 address in its normal form (at most 39 characters),
+or an empty string if there is none. It reads the `request.META` key in the setting `REMOTE_ADDR`:
+
+- no proxy: leave the setting out;
+- behind a proxy: `REMOTE_ADDR = 'HTTP_X_REAL_IP'`, and the outer nginx must set the header for every request:
+  `proxy_set_header X-Real-IP $remote_addr;`. An inner nginx passes the header on if it does not set it itself.
+
+If the header has no valid address, `get_ip` returns the address of the connection and logs a warning to
+`gutils.shortcuts` once per process. Behind a proxy that is the address of the proxy, the same for all visitors, so
+limits by address count them together: fix the header in the proxy.
+
+Before 0.7.18 `get_ip` used the first value of `X-Forwarded-For` in this case. A visitor can choose that value.
+`GUTILS_TRUST_FORWARDED_FOR = True` turns this on again; use it only if the outer proxy replaces the header.
+
+`gutils.middleware.XRealIPMiddleware` copies a valid `X-Real-IP` into `REMOTE_ADDR` of `request.META`.
+
+## Redirects to an address from the request
+
+`gutils.shortcuts.get_same_site_url(request, url)` returns `url`, or an empty string if it leads to a host other
+than the host of the request and `DOMAIN`. Use it for every address that comes from the request:
+
+```python
+return redirect(get_same_site_url(request, request.GET.get('next')) or '/')
+```
+
+`get_next_url`, `get_referer` and the views of gutils use the same check.
 
 ## Telegram alerts
 

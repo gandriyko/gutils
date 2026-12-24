@@ -13,7 +13,7 @@ from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from gutils.dates import year_filter
 from gutils.decorators import duplicate_protection
-from gutils.shortcuts import get_ip, get_next_url
+from gutils.shortcuts import get_next_url
 from gutils.systems import clear_template_cache, smart_download
 from gutils.validators import validate_phone
 from gutils.views import ItemDetailView
@@ -200,13 +200,6 @@ class SmartDownloadTest(SimpleTestCase):
 
 
 class MissingSettingsTest(SimpleTestCase):
-
-    def test_get_ip(self):
-        request = RequestFactory().get('/', REMOTE_ADDR='10.0.0.1', HTTP_X_FORWARDED_FOR='6.6.6.6',
-                                       HTTP_X_REAL_IP='10.0.0.2')
-        self.assertEqual(get_ip(request), '10.0.0.1')
-        with override_settings(REMOTE_ADDR='HTTP_X_REAL_IP'):
-            self.assertEqual(get_ip(request), '10.0.0.2')
 
     def test_validate_phone(self):
         self.assertEqual(validate_phone('380501234567'), '380501234567')

@@ -15,7 +15,12 @@ try:
 except ImportError:
     from urllib.parse import urlparse
 from urllib.parse import urlsplit, urlunsplit
+import ipaddress
 import json
+import logging
+
+logger = logging.getLogger(__name__)
+_warned_headers = set()
 
 
 def get_page(request, objects, number=1, per_page=0, max_qty=None, total_qty=None, sort=None, sorting=None):
@@ -95,25 +100,52 @@ def response_json(data):
     return HttpResponse(json.dumps(data, cls=JSONEncoder), content_type='application/json; charset=utf-8')
 
 
+def clean_ip(value):
+    """Return the IP address in its normal form (at most 39 characters), or '' if value is not one address."""
+    value = (value or '').strip()
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        return ''
+    if '%' in value:  # an address with a network interface is not valid for database fields
+        return ''
+    return str(getattr(ip, 'ipv4_mapped', None) or ip)
+
+
 def get_ip(request):
-    ip = request.META.get(getattr(settings, 'REMOTE_ADDR', 'REMOTE_ADDR'), '')
-    if not ip:
-        try:
-            ip = request.META.get('HTTP_X_FORWARDED_FOR', ',').split(',')[0]
-        except Exception:
-            pass
-    if not ip:
-        ip = request.META.get('REMOTE_ADDR', '')
+    """
+    Return the address of the visitor from the request.META key in settings.REMOTE_ADDR.
+
+    If that header has no valid address, return the address of the connection: behind a proxy it
+    is the address of the proxy, so this is logged. X-Forwarded-For is used only if
+    settings.GUTILS_TRUST_FORWARDED_FOR is True, because visitors can choose its first value.
+    """
+    header = getattr(settings, 'REMOTE_ADDR', '') or 'REMOTE_ADDR'
+    ip = clean_ip(request.META.get(header))
+    if not ip and getattr(settings, 'GUTILS_TRUST_FORWARDED_FOR', False):
+        ip = clean_ip(request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0])
+    if not ip and header != 'REMOTE_ADDR':
+        if header not in _warned_headers:
+            _warned_headers.add(header)  # once per process
+            logger.warning('get_ip: %s has no valid IP address, REMOTE_ADDR is used. If the site is behind a proxy, '
+                           'visitors get the address of the proxy: check its headers and settings.REMOTE_ADDR', header)
+        ip = clean_ip(request.META.get('REMOTE_ADDR'))
     return ip
 
 
 def get_referer(request, default_url='/', with_params=True, local_only=False):
-    ref = urlparse(request.META.get('HTTP_REFERER', ''))
+    """Return the path of the referer on this site. The host of the referer matters only with local_only."""
+    try:
+        ref = urlparse(request.META.get('HTTP_REFERER', ''))
+    except ValueError:
+        return default_url
     if local_only and request.META['HTTP_HOST'] != ref.netloc:
         return default_url
-    if ref.path and with_params and ref.query:
-        return "%s?%s" % (ref.path, ref.query)
-    return ref.path or default_url
+    url = ref.path
+    if url and with_params and ref.query:
+        url = "%s?%s" % (url, ref.query)
+    # The path itself can look like a host: http://shop.com//evil.com/
+    return get_same_site_url(request, url) or default_url
 
 
 def get_next_url(request, default='/'):
@@ -122,21 +154,24 @@ def get_next_url(request, default='/'):
         next_url = request.GET.get('next', '')
     if not next_url:
         next_url = request.META.get('HTTP_REFERER', '')
-    next_url = _get_same_site_url(request, next_url)
+    next_url = get_same_site_url(request, next_url)
     if next_url == request.get_full_path():
         return default
     return next_url or default
 
 
-def _get_same_site_url(request, url):
-    """Return url, without the host if it is the host of the request, or '' if url leads to another site."""
+def get_same_site_url(request, url):
+    """
+    Return url, without the host if it is the host of the request, or '' if url leads to another site.
+    Use it before a redirect to any value from the request.
+    """
     domain = getattr(settings, 'DOMAIN', '')
     try:
         host = request.get_host()
     except DisallowedHost:
         host = ''
     allowed_hosts = {h for h in (host, domain) if h}
-    url = url.strip()
+    url = str(url or '').strip()
     if not url_has_allowed_host_and_scheme(url, allowed_hosts):
         return ''
     parts = urlsplit(url)

@@ -12,7 +12,7 @@ from django.utils.translation import gettext_lazy as _
 from django.db.models import ProtectedError
 from gutils.files import upload_file
 from gutils.querysets import get_realated_items
-from gutils.shortcuts import get_referer, response_json, close_view
+from gutils.shortcuts import get_referer, get_same_site_url, response_json, close_view
 from gutils.admin.forms import ImageForm, FileImportForm
 from gutils import to_int
 from gutils.images import save_image, delete_image
@@ -101,7 +101,8 @@ class ItemDeleteView(PermissionMixin, TemplateView):
             messages.error(request, _('Impossible delete "%s". This element depended others.') % self.object)
             messages.error(request, repr(e))
             timeout = 60 * 1000
-        return close_view(self.request, next=self.request.POST.get('next') or '/admin', timeout=timeout)
+        next_url = get_same_site_url(request, request.POST.get('next')) or '/admin'
+        return close_view(self.request, next=next_url, timeout=timeout)
         # return redirect()
 
 

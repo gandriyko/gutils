@@ -45,6 +45,7 @@ uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m
 - User-facing strings go through Django i18n (`gettext`) with English source text. The Telegram alert is Ukrainian by design.
 - Document a new setting, module or public feature in `README.md`.
 - Never hardcode or log secrets. Do not log exception text that can contain a token.
+- Redirect to a value from the request only through `get_same_site_url`. Take the visitor address only from `get_ip`.
 - Do not mass-reformat. Lint only the files you change.
 
 ## Do not touch

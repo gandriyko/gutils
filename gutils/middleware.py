@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.urls import resolve
 from django.conf import settings
+from gutils.shortcuts import clean_ip
 
 
 class BaseMiddleware(object):
@@ -37,7 +38,7 @@ class XRealIPMiddleware(object):
         super(XRealIPMiddleware, self).__init__()
 
     def __call__(self, request):
-        ip = request.META.get('HTTP_X_REAL_IP')
+        ip = clean_ip(request.META.get('HTTP_X_REAL_IP'))
         if ip:
             request.META['REMOTE_ADDR'] = ip
         response = self.get_response(request)
