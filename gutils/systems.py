@@ -1,6 +1,6 @@
 from django.utils.encoding import force_str, smart_bytes
-from django.core.cache import cache
-from urllib.parse import quote
+from django.core.cache import InvalidCacheBackendError, caches
+from django.core.cache.utils import make_template_fragment_key
 from subprocess import check_output, CalledProcessError
 from ftplib import FTP
 import re
@@ -10,7 +10,7 @@ import random
 import hashlib
 from gutils import Struct
 import requests
-from io import BytesIO, StringIO
+from io import BytesIO
 
 
 class FTPNoFiles(Exception):
@@ -124,7 +124,7 @@ def smart_download(url, **kwargs):
         output = open(save_to, 'wb')
         result.file_name = save_to
     else:
-        output = StringIO()
+        output = BytesIO()
     if url.startswith('ftp://'):
         output.write(download_ftp(url, filename_encoding))
     else:
@@ -136,9 +136,13 @@ def smart_download(url, **kwargs):
 
 
 def clear_template_cache(key, *args):
-    args = hashlib.md5(':'.join([quote(arg) for arg in args]))
-    cache_key = 'template.cache.%s.%s' % (key, args.hexdigest())
-    cache.delete(cache_key)
+    """Delete the fragment that {% cache %} saved with the name key and the variables args."""
+    cache_key = make_template_fragment_key(key, args)
+    caches['default'].delete(cache_key)  # django_jinja uses only this cache
+    try:
+        caches['template_fragments'].delete(cache_key)
+    except InvalidCacheBackendError:
+        pass
 
 
 def make_key(value):

@@ -1,3 +1,4 @@
 include VERSION
 recursive-include gutils *
+recursive-include tests *.py
 global-exclude *.py[cod]

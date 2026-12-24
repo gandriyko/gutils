@@ -41,7 +41,8 @@ def validate_phone(phone):
     phone = clean_phone(phone)
     if len(phone) != 12:
         raise forms.ValidationError(_('Incorrect phone'))
-    if settings.GUTILS_ALLOWED_PHONES and int(phone[0:5]) not in settings.GUTILS_ALLOWED_PHONES:
+    allowed_phones = getattr(settings, 'GUTILS_ALLOWED_PHONES', None)
+    if allowed_phones and int(phone[0:5]) not in allowed_phones:
         raise forms.ValidationError(_('Only numbers of Ukrainian operators are allowed'))
     return phone
 

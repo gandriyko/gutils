@@ -420,7 +420,12 @@ class ItemDetailView(FormMixin, DetailView):
     def get_template_names(self):
         if self.template_name:
             return [self.template_name]
-        return ['%s%s_detail.html' % (getattr(settings, 'GUTILS_TEMPLATE_PREFIX', 'gutils'), self.object._meta.model_name.lower())]
+        prefix = getattr(settings, 'GUTILS_TEMPLATE_PREFIX', 'gutils')
+        old_name = '%s%s_detail.html' % (prefix, self.object._meta.model_name.lower())
+        if not prefix or prefix.endswith('/'):
+            return [old_name]
+        # Projects can have templates with the old name, without the slash.
+        return ['%s/%s_detail.html' % (prefix, self.object._meta.model_name.lower()), old_name]
 
     def get_form_kwargs(self):
         kwargs = {

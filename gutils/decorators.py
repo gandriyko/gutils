@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+from django.conf import settings
 from django.shortcuts import redirect
 from django.core.cache import cache
 from django.utils.encoding import force_bytes
@@ -10,7 +11,6 @@ import hashlib
 import time
 import functools
 from markupsafe import Markup
-import pickle
 from gutils.shortcuts import get_ip
 
 
@@ -40,7 +40,20 @@ def save_path(view):
     return wrapped
 
 
+def _request_hash(request):
+    """Tell apart requests that have the same user and IP address: these are not unique for anonymous users."""
+    data = [request.COOKIES.get(settings.SESSION_COOKIE_NAME)]
+    data += sorted((k, v) for k, v in request.POST.lists() if k != 'csrfmiddlewaretoken')
+    data += sorted((k, [(f.name, f.size) for f in v]) for k, v in request.FILES.lists())
+    return hashlib.md5(force_bytes(repr(data))).hexdigest()
+
+
 def duplicate_protection(view_name):
+    """
+    Run the view once for the POST requests that a user repeats within 2 seconds. The repeated
+    request gets the same response without its cookies, or "Duplication error" if there is no
+    response yet, it is streamed, or the data of the request is different.
+    """
     def wrapped(request, *args, **kwargs):
         if request.method != 'POST':
             return view_name(request, *args, **kwargs)
@@ -48,15 +61,28 @@ def duplicate_protection(view_name):
         key = 'lock-%s' % hashlib.md5(force_bytes(_key)).hexdigest()
         result = cache.get(key)
         if result is not None:
-            if result == '':
+            if result == '' or result['request'] != _request_hash(request):
                 time.sleep(1)
                 return HttpResponse('Duplication error')
-            try:
-                return pickle.loads(str(result))
-            except Exception:
-                return HttpResponse('SitePage error.')
+            response = HttpResponse(result['content'], status=result['status'], reason=result['reason'])
+            for name, value in result['headers']:
+                response[name] = value
+            return response
+
+        def save(response):
+            cache.set(key, {
+                'request': _request_hash(request),
+                'content': response.content,
+                'status': response.status_code,
+                'reason': response.reason_phrase,
+                'headers': list(response.items()),
+            }, 2)
+
         cache.set(key, '', 2)
-        result = view_name(request, *args, **kwargs)
-        cache.set(key, pickle.dumps(result), 2)
-        return result
+        response = view_name(request, *args, **kwargs)
+        if hasattr(response, 'add_post_render_callback'):
+            response.add_post_render_callback(save)
+        elif not getattr(response, 'streaming', True):
+            save(response)
+        return response
     return wrapped

@@ -13,7 +13,7 @@ Instructions for AI coding agents working in this repository. Human-oriented doc
 
 ```sh
 uv sync                                            # .venv with the dev group
-uv run python -m unittest tests/test_telegram.py   # tests
+uv run python -m unittest discover -s tests -t .   # tests
 uvx flake8 <changed files>                         # lint; settings in .flake8
 uv lock --check                                    # uv.lock matches pyproject.toml
 uv build                                           # wheel and sdist in dist/
@@ -22,19 +22,19 @@ uv build                                           # wheel and sdist in dist/
 Tests on the oldest and the newest checked versions:
 
 ```sh
-uv run --isolated --no-dev --group test -p 3.8 --with 'Django~=3.2.0' python -m unittest tests/test_telegram.py
-uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m unittest tests/test_telegram.py
+uv run --isolated --no-dev --group test -p 3.8 --with 'Django~=3.2.0' python -m unittest discover -s tests -t .
+uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m unittest discover -s tests -t .
 ```
 
 - Add development packages with `uv add --group dev <pkg>`. Never edit `uv.lock` by hand. Commit `pyproject.toml` and `uv.lock` together.
-- There are tests only for `gutils.telegram`. After a change in another module, say what you did not verify.
+- `tests/__init__.py` has the Django settings of the tests. The tests cover `gutils.telegram`, `gutils.archiver` and some functions of other modules. After a change in untested code, add a test or say what you did not verify.
 
 ## Compatibility
 
 - Library code must work on Python 3.7+ and Django 3.2+. Do not use newer syntax or API, for example `str.removeprefix` or `match`.
 - Do not add a runtime dependency to `[project] dependencies` and do not make a version stricter without the user's decision. Projects pin their own versions.
 - A module that needs an optional package must not break the import of other modules. Import a rarely needed package inside the function, as `gutils.telegram` does with `requests`.
-- `import gutils` needs `Unidecode`, which the metadata does not declare. This is a known gap, do not hide it.
+- `Unidecode` is a dependency because `import gutils` needs it. It has no version limit: projects pin different versions.
 - Read a new setting with `getattr(settings, NAME, default)` at call time. A project that does not set it must work as before.
 - Do not rename or remove public names, template names, URL names or settings: other projects use them.
 - A new file type inside `gutils/` must be in the wheel. After a change in packaging, compare the wheel with `git ls-files gutils`.

@@ -1,4 +1,3 @@
-"""Run: python -m unittest tests/test_telegram.py"""
 import logging
 import os
 import pathlib
@@ -8,47 +7,17 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 from unittest import mock
 
-import django
 import requests
 from django.conf import settings
+from django.core.cache import cache
+from django.test import Client, RequestFactory, SimpleTestCase, override_settings
+from django.urls import path
+
+from gutils import telegram
+from gutils.telegram import TelegramHandler, describe_exception, render_error500, send_alert
+from tests import BASE_DIR
 
 TOKEN = '123:secret-token'
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-if not settings.configured:
-    settings.configure(
-        ALLOWED_HOSTS=['*'],
-        BASE_DIR=BASE_DIR,
-        ROOT_URLCONF=__name__,
-        SECRET_KEY='test',
-        TEMPLATES=[{
-            'BACKEND': 'django.template.backends.django.DjangoTemplates',
-            'OPTIONS': {'loaders': [('django.template.loaders.locmem.Loader', {
-                '500.html': 'Error page {{ code }}',
-                'broken.html': '{{ fail }}',
-            })]},
-        }],
-        # As in a project: Django imports the handler while it configures logging.
-        LOGGING={
-            'version': 1,
-            'disable_existing_loggers': False,
-            'filters': {'require_debug_false': {'()': 'django.utils.log.RequireDebugFalse'}},
-            'handlers': {'telegram': {
-                'level': 'ERROR',
-                'filters': ['require_debug_false'],
-                'class': 'gutils.telegram.TelegramHandler',
-            }},
-            'loggers': {'django.request': {'handlers': ['telegram'], 'level': 'ERROR', 'propagate': False}},
-        },
-    )
-    django.setup()
-
-from django.core.cache import cache  # noqa: E402
-from django.test import Client, RequestFactory, SimpleTestCase, override_settings  # noqa: E402
-from django.urls import path  # noqa: E402
-
-from gutils import telegram  # noqa: E402
-from gutils.telegram import TelegramHandler, describe_exception, render_error500, send_alert  # noqa: E402
 
 
 def fail(*args, **kwargs):

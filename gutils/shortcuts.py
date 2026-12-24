@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
+from django.core.exceptions import DisallowedHost
 from django.http import HttpResponse
 from django.core.paginator import Paginator, InvalidPage, EmptyPage
 from django.db.models.query import QuerySet
 from gutils import to_int
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from gutils.strings import JSONEncoder
 
 try:
     from urlparse import urlparse
 except ImportError:
     from urllib.parse import urlparse
+from urllib.parse import urlsplit, urlunsplit
 import json
 
 
@@ -93,7 +96,7 @@ def response_json(data):
 
 
 def get_ip(request):
-    ip = request.META.get(settings.REMOTE_ADDR, '')
+    ip = request.META.get(getattr(settings, 'REMOTE_ADDR', 'REMOTE_ADDR'), '')
     if not ip:
         try:
             ip = request.META.get('HTTP_X_FORWARDED_FOR', ',').split(',')[0]
@@ -119,7 +122,27 @@ def get_next_url(request, default='/'):
         next_url = request.GET.get('next', '')
     if not next_url:
         next_url = request.META.get('HTTP_REFERER', '')
-    next_url = next_url.replace('http://%s' % settings.DOMAIN, '')
+    next_url = _get_same_site_url(request, next_url)
     if next_url == request.get_full_path():
         return default
     return next_url or default
+
+
+def _get_same_site_url(request, url):
+    """Return url, without the host if it is the host of the request, or '' if url leads to another site."""
+    domain = getattr(settings, 'DOMAIN', '')
+    try:
+        host = request.get_host()
+    except DisallowedHost:
+        host = ''
+    allowed_hosts = {h for h in (host, domain) if h}
+    url = url.strip()
+    if not url_has_allowed_host_and_scheme(url, allowed_hosts):
+        return ''
+    parts = urlsplit(url)
+    if parts.netloc and (parts.netloc == host or parts.scheme == 'http'):
+        url = urlunsplit(('', '') + tuple(parts[2:]))
+        # The path itself can look like a host: http://shop.com//evil.com/
+        if parts.path.startswith('//') or not url_has_allowed_host_and_scheme(url, allowed_hosts):
+            return ''
+    return url

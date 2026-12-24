@@ -6,11 +6,11 @@ The import name and the package name are `gutils`.
 
 ## Requirements
 
-- Python 3.7 or newer, Django 3.2 or newer. The Telegram tests pass on Python 3.7 with Django 3.2 up to
-  Python 3.14 with Django 6.0; the other modules have no tests.
-- `Unidecode`. **`import gutils` fails without it**, and the package does not install it for you.
+- Python 3.7 or newer, Django 3.2 or newer. The tests pass on Python 3.7 with Django 3.2 up to
+  Python 3.14 with Django 6.0. They do not cover every module.
+- `Unidecode`, installed with the package.
 - Other packages, only for the modules that import them (see [Modules](#modules)). The package metadata declares
-  only Django, so a project lists the rest in its own dependencies.
+  only Django and Unidecode, so a project lists the rest in its own dependencies.
 
 ## Installation
 
@@ -20,7 +20,7 @@ With uv, in `pyproject.toml`:
 
 ```toml
 [project]
-dependencies = ["gutils", "Unidecode"]
+dependencies = ["gutils"]
 
 [tool.uv.sources]
 gutils = { git = "https://github.com/gandriyko/gutils.git" }
@@ -31,7 +31,6 @@ gutils = { git = "https://github.com/gandriyko/gutils.git" }
 With pip, in `requirements.txt`:
 
 ```
-Unidecode
 git+https://github.com/gandriyko/gutils.git
 ```
 
@@ -100,8 +99,8 @@ Every setting is read only by the code named here. "None" means there is no defa
 | Setting | Default | Used by |
 | --- | --- | --- |
 | `GUTILS_ADMIN_INDEX` | none | Edit and form views: where to go if there is no referer |
-| `GUTILS_ALLOWED_PHONES` | none | `validate_phone`: list of allowed first 5 digits as integers, empty = all |
-| `GUTILS_ARCHIVER_NAME` | none | `archiver.pack_file`: the 7z command |
+| `GUTILS_ALLOWED_PHONES` | all | `validate_phone`: list of allowed first 5 digits as integers, empty = all |
+| `GUTILS_ARCHIVER_NAME` | none | `archiver.pack_file`: the 7z command, it can have arguments |
 | `GUTILS_IMAGE_QUALITY` | `85` | `images.save_image` |
 | `GUTILS_ITEMS_PER_PAGE` | `30` in `get_page`, `50` in `AdminListView` | Page size |
 | `GUTILS_MAX_NUMBER_LENGTH` | `40` | `strings.clean_number` |
@@ -113,11 +112,11 @@ Every setting is read only by the code named here. "None" means there is no defa
 | `ADMIN_LOGIN_URL` | `LOGIN_URL` | `PermissionMixin` |
 | `CAPTCHA_LENGTH` | `4` | `random_digit_challenge` |
 | `DEFAULT_CACHE_TIME` | `60` | `cache.decorators.cached`, seconds |
-| `DOMAIN` | none | Context processor, `get_next_url`, `absolute_url` and other template functions, thumbnails, `validate_email` |
+| `DOMAIN` | none; optional in `get_next_url` | Context processor, `get_next_url` (host allowed besides the host of the request), `absolute_url` and other template functions, thumbnails, `validate_email` |
 | `HIDDEN_COUNTRIES` | none | `allowed_country` |
 | `IMAGES_PREFIX` | none | `ImageListView`: image folder in `MEDIA_ROOT` |
 | `LANGUAGES_REGION` | `{}` | Context processor: region of each language |
-| `REMOTE_ADDR` | none | `get_ip`: name of the `request.META` key with the client address |
+| `REMOTE_ADDR` | `REMOTE_ADDR` | `get_ip`: name of the `request.META` key with the client address |
 | `SHOP_ALLOWED_FORMATS` | none | `AdminFileImportView`: allowed file extensions |
 | `SITENAME` | none in templates | `sitename` template function, `TelegramHandler` |
 | `SITE_SCHEMA` | none | `site_url` template function: text before `DOMAIN`, for example `https://` |
@@ -225,17 +224,18 @@ The dependency groups are only for development. A project that installs gutils d
 
 ### Tests
 
-The tests cover `gutils.telegram`. They send nothing to Telegram.
+The tests cover `gutils.telegram`, `gutils.archiver` and some functions of other modules. They send nothing to
+Telegram and need no 7z or unrar.
 
 ```sh
-uv run python -m unittest tests/test_telegram.py
+uv run python -m unittest discover -s tests -t .
 ```
 
 On other versions (uv has no Python 3.7, use the `python:3.7-slim` Docker image for it):
 
 ```sh
-uv run --isolated --no-dev --group test -p 3.8 --with 'Django~=3.2.0' python -m unittest tests/test_telegram.py
-uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m unittest tests/test_telegram.py
+uv run --isolated --no-dev --group test -p 3.8 --with 'Django~=3.2.0' python -m unittest discover -s tests -t .
+uv run --isolated --no-dev --group test -p 3.14 --with 'Django~=6.0.0' python -m unittest discover -s tests -t .
 ```
 
 ### Release

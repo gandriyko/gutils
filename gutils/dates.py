@@ -55,10 +55,10 @@ def date_filter(field, date_from, date_to):
 def year_filter(field, year_from, year_to):
     if year_from and year_to:
         return Q(**{'%s__gte' % field: year_from, '%s__lte' % field: year_to})
-    elif year_to:
+    elif year_from:
         return Q(**{'%s__gte' % field: year_from})
     elif year_to:
-        return Q(**{'%s__lt' % field: year_from})
+        return Q(**{'%s__lte' % field: year_to})
     return Q()
 
 
