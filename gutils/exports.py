@@ -11,8 +11,8 @@ import io
 
 
 def export_to_file(**kwargs):
-    RE_DECIMAL = re.compile(r'^decimal:([\d\.\,]+)$')
-    RE_INTEGER = re.compile(r'^integer:(\d+)$')
+    RE_DECIMAL = re.compile(r'^decimal:(-?[\d\.\,]+)$')
+    RE_INTEGER = re.compile(r'^integer:(-?\d+)$')
     RE_DATE = re.compile(r'^date:(.+)$')
     RE_DATETIME = re.compile(r'^datetime:(.+)$')
 
@@ -31,6 +31,7 @@ def export_to_file(**kwargs):
             if r:
                 dt = datetime.datetime.strptime(r.group(1), '%Y-%m-%d').date()
                 result.append(dt)
+                continue
             r = RE_DATETIME.match(item)
             if r:
                 dt = datetime.datetime.strptime(r.group(1), '%Y-%m-%d %H:%M:%S')

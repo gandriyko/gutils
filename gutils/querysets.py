@@ -31,8 +31,21 @@ def get_object_or_None(klass, *args, **kwargs):
 
 
 def queryset_iterator(queryset, chunksize=10000, select_related=None, prefetch_related=None, sort=None):
-    if not sort:
-        sort = ['id']
+    """Iterate over a large queryset in chunks. With "sort" all primary keys are read into memory first."""
+    if sort and list(sort) not in (['id'], ['pk']):
+        pks = list(queryset.order_by(*sort).values_list('pk', flat=True))
+        if select_related:
+            queryset = queryset.select_related(*select_related)
+        if prefetch_related:
+            queryset = queryset.prefetch_related(*prefetch_related)
+        for i in range(0, len(pks), chunksize):
+            rows = {row.pk: row for row in queryset.order_by().filter(pk__in=pks[i:i + chunksize])}
+            for pk in pks[i:i + chunksize]:
+                if pk in rows:  # not deleted after the start
+                    yield rows[pk]
+            gc.collect()
+        return
+    sort = ['pk']
     first = queryset.order_by(*sort).first()
     if not first:
         return
@@ -47,9 +60,12 @@ def queryset_iterator(queryset, chunksize=10000, select_related=None, prefetch_r
     if prefetch_related:
         queryset = queryset.prefetch_related(*prefetch_related)
     while pk < last_pk:
+        previous_pk = pk
         for row in queryset.filter(pk__gt=pk)[:chunksize]:
             pk = row.pk
             yield row
+        if pk == previous_pk:  # the last rows are deleted after the start
+            break
         gc.collect()
 
 

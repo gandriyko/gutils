@@ -1,7 +1,7 @@
 import shutil
 
 from django.utils.translation import gettext as _
-from django.utils.encoding import force_str
+from django.utils.encoding import force_bytes, force_str
 from openpyxl.reader.excel import load_workbook
 from django.utils.functional import cached_property
 from gutils import Struct
@@ -52,11 +52,24 @@ def detect_delimiter(raw_value):
     return force_str(res[0])
 
 
-def detect_quoting(raw_value):
+def detect_quoting(raw_value, delimiter=None):
     # max lines 500
     if raw_value.count(b'"') >= 200:
         return csv.QUOTE_MINIMAL
-    return csv.QUOTE_NONE
+    # Fewer quotes: they are quoting only if every field that starts with a quote also ends with it.
+    # Otherwise it is text, for example inches, and QUOTE_MINIMAL would join the next lines to it.
+    delimiter = re.escape(force_bytes(delimiter or detect_delimiter(raw_value)))
+    re_field = re.compile(b'"(?:[^"]|"")*"(?=' + delimiter + b'|$)|(?!")(?:(?!' + delimiter + b').)*', re.S)
+    quoted = False
+    for line in raw_value.splitlines():
+        position = 0
+        while position <= len(line):
+            field = re_field.match(line, position)
+            if not field:
+                return csv.QUOTE_NONE
+            quoted = quoted or field.group().startswith(b'"')
+            position = field.end() + 1
+    return csv.QUOTE_MINIMAL if quoted else csv.QUOTE_NONE
 
 
 def count_lines(filename):
@@ -248,7 +261,7 @@ class CSVReader(object):
         delimiter = kwargs.get('delimiter') or detect_delimiter(head)
         quoting = kwargs.get('quoting')
         if quoting is None:
-            quoting = detect_quoting(head)
+            quoting = detect_quoting(head, delimiter)
         else:
             quoting = int(quoting)
         if quoting == csv.QUOTE_NONE:

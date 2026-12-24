@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse, SimpleCookie
 from django.forms.models import ModelForm as _ModelForm, BaseModelFormSet, modelform_factory
 from django.core.paginator import InvalidPage
 from django.template.loader import render_to_string
@@ -12,8 +12,6 @@ from django.views.generic import View, TemplateView, ListView, DetailView, Updat
 from django.views.generic.detail import SingleObjectMixin
 from django.views.generic.edit import FormMixin, FormView
 from django.views.i18n import JavaScriptCatalog as _JavaScriptCatalog
-from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.utils.encoding import force_bytes
 from django.contrib import messages
 from django.shortcuts import redirect, resolve_url, get_object_or_404
@@ -24,6 +22,7 @@ from django.utils.functional import cached_property
 from django.utils import formats
 from django.utils.html import escape
 from django.utils.http import escape_leading_slashes
+from django.utils.safestring import mark_safe
 from django.http import Http404
 from django.core.mail import mail_admins
 from gutils.forms import ModelForm
@@ -32,7 +31,8 @@ from gutils import to_int, get_attribute, get_name
 from gutils.request import is_ajax
 from gutils.strings import upper_first
 from gutils.users import is_superuser, is_user
-from gutils.shortcuts import get_referer, get_same_site_url, close_view
+from gutils.shortcuts import get_ip, get_referer, get_same_site_url, close_view
+from gutils.decorators import _request_hash
 from gutils.columns import Column
 from gutils.models import AdminViewConfModel
 from gutils.signals import pre_init_view, post_init_view
@@ -65,10 +65,15 @@ class LoggedUserMixin(object):
 
 
 class DuplicateProtectionMixin(object):
+    """
+    Run post() once for the same requests of one visitor within 2 seconds. The repeated request
+    gets the same response without its cookies.
+    """
 
     def post(self, request, *args, **kwargs):
-        post = u','.join(['%s=%s' % (k, v) for k, v in request.POST.items() if k != 'csrfmiddlewaretoken'])
-        key = 'USER:%s;GET:%s;POST:%s' % (getattr(request.user, 'pk', 0), request.get_full_path(), post)
+        # The user is the same for all anonymous visitors: the address and the session tell them apart.
+        key = 'USER:%s;IP:%s;GET:%s;POST:%s' % (getattr(request.user, 'pk', 0), get_ip(request),
+                                                request.get_full_path(), _request_hash(request))
         key = hashlib.md5(force_bytes(key)).hexdigest()
         response = cache.get(key)
         if response is not None:
@@ -81,7 +86,11 @@ class DuplicateProtectionMixin(object):
         response = super(DuplicateProtectionMixin, self).post(request, *args, **kwargs)
         if hasattr(response, 'render'):
             response.render()
-        cache.set(key, pickle.dumps(response), 2)
+        cookies, response.cookies = response.cookies, SimpleCookie()
+        try:
+            cache.set(key, pickle.dumps(response), 2)
+        finally:
+            response.cookies = cookies
         return response
 
 
@@ -470,6 +479,7 @@ class ItemDetailView(FormMixin, DetailView):
 class ItemActionView(SingleObjectMixin, View):
     url = None
     pattern_name = None
+    query_string = False  # add the query string of the request to url or pattern_name
 
     def check_object(self):
         return
@@ -543,6 +553,7 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
     css = None
     js = None
     perm_prefix = 'view'
+    perm_edit_prefix = 'edit'
     perm_delete_prefix = 'edit'
     list_action = []
     paginate_by = getattr(settings, 'GUTILS_ITEMS_PER_PAGE', 50)
@@ -698,6 +709,12 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
 
     def get_list_action(self):
         return self.list_action or []
+
+    def can_edit(self):
+        perms = getattr(self.model, 'EDIT_PERMISSIONS', None)
+        if perms is None:
+            perms = ['%s.%s_%s' % (self.model._meta.app_label, self.perm_edit_prefix, self.model._meta.model_name)]
+        return self.request.user.has_perms(perms)
 
     def can_delete(self):
         if not self.allow_delete:
@@ -937,6 +954,8 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
 
     def get_edit_object(self):
         pk = self.request.POST.get('id')
+        if not self.get_queryset().filter(pk=pk).exists():
+            raise Http404
         return get_object_or_404(self.model, pk=pk)
 
     def get_edit_form(self, data, column_name, instance):
@@ -961,6 +980,8 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
             return form_class(data, instance=instance, auto_id=auto_id)
 
     def action_edit(self):
+        if not self.can_edit():
+            raise PermissionDenied()
         data = self.request.POST
         column = data.get('_column')
         instance = self.get_edit_object()
@@ -1007,7 +1028,8 @@ class AdminListView(PermissionMixin, TitleMixin, ListLinkMixin, FormMixin, ListV
                     o.delete()
                     total += 1
                 except ProtectedError:
-                    messages.error(self.request, _('Impossible delete "%s". This element depended others.') % o)
+                    messages.error(self.request, mark_safe(
+                        _('Impossible delete "%s". This element depended others.') % escape(o)))
             messages.info(self.request, _('%s deleted.') % total)
         else:
             messages.error(self.request, _('You haven\'t permissions to delete items.'))
@@ -1196,7 +1218,7 @@ class AdminFormSetView(PermissionMixin, EditFormMixin, DetailView):
         self.object_list = formset.save()
 
     def get_queryset(self):
-        queryset = super(AdminEditView, self).get_queryset()
+        queryset = super(AdminFormSetView, self).get_queryset()
         if self.is_editing:
             queryset = queryset.select_for_update()
         return queryset
@@ -1267,10 +1289,6 @@ class AdminItemDeleteView(PermissionMixin, TemplateView):
         pre_init_view.send(sender=self.__class__, instance=self)
         super(AdminItemDeleteView, self).__init__(*args, **kwargs)
         post_init_view.send(sender=self.__class__, instance=self)
-
-    @method_decorator(csrf_exempt)
-    def dispatch(self, *args, **kwargs):
-        return super(AdminItemDeleteView, self).dispatch(*args, **kwargs)
 
     def get_object(self):
         self.object = get_object_or_404(self.model, pk=self.kwargs['pk'])

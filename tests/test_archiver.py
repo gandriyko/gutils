@@ -103,6 +103,25 @@ class ArchiverTest(SimpleTestCase):
         self.assertEqual(self.read(result), 'data')
         self.assertFalse(os.path.exists('hacked'))
 
+    def test_gz_error(self):
+        with gzip.open('a.csv.gz', 'wb') as f:
+            f.write(os.urandom(5000))
+        with open('a.csv.gz', 'rb') as f:
+            data = f.read()
+        for name, content in (('truncated', data[:2000]), ('text', b'not an archive'), ('empty', b'')):
+            with open(name + '.csv.gz', 'wb') as f:
+                f.write(content)
+            with self.subTest(name), self.assertRaises(Exception):
+                unpack_file(name + '.csv.gz', self.target, 'new')
+            self.assertEqual(os.listdir(self.target), [])
+
+    def test_gz_without_program(self):
+        with gzip.open('a.csv.gz', 'wb') as f:
+            f.write(b'data')
+        with mock.patch.dict(os.environ, PATH=self.path('bin')), self.assertRaises(Exception):
+            unpack_file('a.csv.gz', self.target, 'new')
+        self.assertEqual(os.listdir(self.target), [])
+
     def test_password(self):
         for ext, empty in (('.zip', None), ('.rar', '-p-')):
             for password, expected in (('a b;touch hacked', '-pa b;touch hacked'), ('', empty), (None, empty)):

@@ -15,10 +15,10 @@ def check_result(value):
     return ('Everything is Ok' in value) or ('All OK' in value)
 
 
-def _run(args, stdout=subprocess.PIPE):
+def _run(args):
     """Run a program without a shell, so that file names and passwords cannot contain commands."""
     try:
-        return force_str(subprocess.run(args, stdout=stdout).stdout or b'', errors='replace')
+        return force_str(subprocess.run(args, stdout=subprocess.PIPE).stdout or b'', errors='replace')
     except OSError:  # the program is not installed
         return ''
 
@@ -53,7 +53,13 @@ def unpack_file(filename, destination, force_name='', **kwarg):
         _ext = os.path.splitext(_filename.replace('.gz', ''))[1].lower() or '.csv'
         result = _get_result_path(destination, '%s%s' % (force_name, _ext))
         with open(result, 'wb') as output:
-            _run(['gunzip', '-c', _path_argument(filename)], stdout=output)
+            try:
+                code = subprocess.run(['gunzip', '-c', _path_argument(filename)], stdout=output).returncode
+            except OSError:  # the program is not installed
+                code = None
+        if code not in (0, 2):  # 2 is a warning: the data is complete
+            os.remove(result)
+            raise Exception('Error unpack "%s"' % filename)
         return result
     else:
         raise Exception('Wrong archive format')

@@ -40,14 +40,14 @@ class MoneyBase:
         result = []
         value = '%0.2f' % value
         value, kop = value.split('.')
-        if not value:
-            return '%s %s' % (self.r1[0], self._ending(value, self.e1))
-        if int(value) > 1000000:
+        if int(value) == 0:
+            result.append(self.r1[0])
+        if int(value) >= 1000000:
             sub_value = value[:-6]
             result.append(self._gen(sub_value))
             result.append(self._ending(sub_value, self.e2))
             value = value[-6:]
-        if int(value) > 1000:
+        if int(value) >= 1000:
             sub_value = value[:-3]
             result.append(self._gen(sub_value, True))
             result.append(self._ending(sub_value, self.e1))
@@ -101,7 +101,7 @@ class Money_RU_USD(Money_RU_UAH):
 
 class Money_UK_UAH(MoneyBase):
     r1 = [
-        'ноль', ['один', 'одна'], ['два', 'дві'], 'три', 'чотири',
+        'нуль', ['один', 'одна'], ['два', 'дві'], 'три', 'чотири',
         'п\'ять', 'шість', 'сім', 'вісім', 'дев\'ять', 'десять',
         'одинадцять', 'дванадцять', 'тринадцять', 'чотирнадцять',
         'п\'ятнадцять', 'шістнадцять', 'сімнадцять', 'вісімнадцять',
@@ -116,7 +116,7 @@ class Money_UK_UAH(MoneyBase):
         'сто', 'двісті', 'триста', 'чотириста', 'п\'ятсот', 'шістсот',
         'сімсот', 'вісімсот', 'дев\'ятсот']
     e1 = ['тисяча', 'тисячі', 'тисяч']
-    e2 = ['мільйон', 'мільони', 'мільйонів']
+    e2 = ['мільйон', 'мільйони', 'мільйонів']
     m1 = ['гривня', 'гривні', 'гривень']
     m2 = ['копійка', 'копійки', 'копійок']
 

@@ -3,6 +3,7 @@ from django.urls import reverse
 from django.core.exceptions import FieldDoesNotExist
 from django.utils.html import escape, escapejs, strip_tags
 from django.utils.encoding import smart_str, force_str
+from django.utils.safestring import SafeString
 from django.utils.translation import gettext_lazy as _
 from django.template import engines
 from django.utils import formats
@@ -16,6 +17,10 @@ import itertools
 import weakref
 import datetime
 import os
+
+
+class _ColumnHtml(SafeString):
+    """HTML that Column.display has built and escaped itself. All other values of a column without "safe" are escaped."""
 
 
 class Column(object):
@@ -118,17 +123,21 @@ class Column(object):
             return ''
         if value is not None:
             value = smart_str(value)
-            if self.trim and len(value) > self.trim:
-                value = strip_tags(value).replace('<', '').replace('>', '')
-                value = '<span title="%s">%s ' \
-                        '<i class="fa fa-angle-double-right red"></i></span>' % (value, value[:self.trim])
-                self.safe = True
             tooltip = self.get_tooltip_value(item)
-            if tooltip:
-                if isinstance(value, str):
-                    value = strip_tags(value).replace('<', '').replace('>', '')
-                return '<span title="%s">%s</span>' % (tooltip, value)
-            return value
+            trimmed = self.trim and len(value) > self.trim
+            if not trimmed and not tooltip:
+                return value
+            value = strip_tags(value).replace('<', '').replace('>', '')
+            title = force_str(tooltip or value)
+            if trimmed:
+                value = '%s ' % value[:self.trim]
+            if self.safe:  # the value can have HTML entities
+                title = title.replace('"', '&quot;')
+            else:
+                title, value = escape(title), escape(value)
+            if trimmed and not tooltip:
+                value += '<i class="fa fa-angle-double-right red"></i>'
+            return _ColumnHtml('<span title="%s">%s</span>' % (title, value))
         return ''
 
     def get_display(self, item):
@@ -139,7 +148,7 @@ class Column(object):
             result = self.display(item)
         if result is None:
             return self.default
-        if not self.safe:
+        if not self.safe and not isinstance(result, _ColumnHtml):
             return escape(result)
         return result
 
@@ -196,6 +205,8 @@ class PercentColumn(Column):
 
     def display(self, item):
         value = self.get_value(item)
+        if value is None:
+            return ''
         if value > 95:
             color = 'green'
         elif value <= 10:
@@ -242,7 +253,10 @@ class PhoneColumn(Column):
     style = 'phone'
 
     def display(self, item):
-        return format_phone(self.get_value(item))
+        value = self.get_value(item)
+        if value is None:
+            return ''
+        return format_phone(value)
 
 
 class SecondColumn(Column):
@@ -250,6 +264,8 @@ class SecondColumn(Column):
 
     def display(self, item):
         value = self.get_value(item)
+        if value is None:
+            return ''
         return datetime.timedelta(seconds=value)
 
 
@@ -384,6 +400,8 @@ class TextColumn(Column):
 
     def display(self, item):
         value = self.get_value(item)
+        if value is None:
+            return ''
         if self.strip_tags:
             value = strip_tags(value).replace('&nbsp;', ' ').replace('<', '').replace('>', '').strip()
         if self.trim:

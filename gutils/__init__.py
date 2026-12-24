@@ -205,13 +205,9 @@ def get_choice_by_name(choices, item):
 
 
 def intersect(*data):
-    result = set()
-    for d in data:
-        if not result:
-            result = set(d)
-        else:
-            result &= set(d)
-    return result
+    if not data:
+        return set()
+    return set(data[0]).intersection(*data[1:])
 
 
 def instance_as_dict(instance, verbose_name=True):

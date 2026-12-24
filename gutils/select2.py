@@ -92,7 +92,15 @@ class AjaxModelMixin(object):
                 return self.coerce(value)
             except self.queryset.model.DoesNotExist as e:
                 raise forms.ValidationError(force_str(e))
-        return value
+            except (TypeError, ValueError):  # not a primary key
+                raise forms.ValidationError(self.error_messages['invalid_choice'], code='invalid_choice',
+                                            params={'value': value})
+        if self.required:
+            raise forms.ValidationError(self.error_messages['required'], code='required')
+        return self.get_empty_value()
+
+    def get_empty_value(self):
+        return None
 
 
 class AjaxModelField(AjaxModelMixin, forms.ChoiceField):
@@ -120,6 +128,9 @@ class AjaxMultipleModelField(AjaxModelMixin, forms.MultipleChoiceField):
         self.allow_empty = _allow_empty
         self.queryset = _queryset
         self.url = _url
+
+    def get_empty_value(self):
+        return self.queryset.none()
 
     def coerce(self, value):
         if value:

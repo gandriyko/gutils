@@ -49,14 +49,19 @@ def get_page(request, objects, number=1, per_page=0, max_qty=None, total_qty=Non
 
 
 def get_sort(request, name, default=None, sort_list=None):
+    def is_allowed(value):
+        return not sort_list or value in sort_list or (value.startswith('-') and value[1:] in sort_list)
+
     sort = request.GET.get('sort')
     if sort is not None:
-        if sort_list and sort not in sort_list and not (sort.startswith('-') and sort[1:] in sort):
+        if not is_allowed(sort):
             sort = default
         if sort is not None and sort != request.session.get(name):
             request.session[name] = sort
         return sort
-    return request.session.get(name, default)
+    sort = request.session.get(name, default)
+    # A session can keep a value that was saved before the check or with another list.
+    return sort if sort is None or is_allowed(sort) else default
 
 
 def set_sort(request, name, value):

@@ -223,7 +223,7 @@ class ImagesWidget(forms.widgets.Widget):
         images = []
         errors = []
         for image in data.getlist(name, []):
-            if re.match(r'^\w{32}\.\w{3}$', image) and os.path.isfile(os.path.join(settings.MEDIA_ROOT, 'temp', image)):
+            if re.match(r'^\w{1,32}\.\w{3,4}\Z', image) and os.path.isfile(os.path.join(settings.MEDIA_ROOT, 'temp', image)):
                 images.append(image)
         for i in range(0, self.max_images):
             f = files.get('%s%s' % (name, i), None)

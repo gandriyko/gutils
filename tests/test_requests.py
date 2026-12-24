@@ -60,7 +60,7 @@ class NextTest(SimpleTestCase):
             view.object = mock.Mock()
             view.get_object = lambda: view.object
             view.request = self.request(data={'next': url})
-            with mock.patch('gutils.admin.views.messages'):
+            with mock.patch('gutils.admin.views.messages'), mock.patch('gutils.admin.views.transaction'):
                 return view.post(view.request).url
 
         self.check(get_url, '/admin')

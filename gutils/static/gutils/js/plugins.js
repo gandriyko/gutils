@@ -214,8 +214,14 @@ $.admin = {
             if (a.attr('rev') == 'confirm' && !confirm(a.attr('title')))
                 return false;
             a.addClass('loading');
-            $.post(a.attr('href'), function(data) {
+            var token = $.cookie('csrftoken') || $('input[name=csrfmiddlewaretoken]').val();
+            $.ajax({
+                url: a.attr('href'),
+                method: 'POST',
+                headers: {'X-CSRFToken': token || ''}
+            }).always(function() {
                 a.removeClass('loading');
+            }).done(function(data) {
                 if (data) {
                     if (data.error) {
                         alert(data.error)

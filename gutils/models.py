@@ -158,6 +158,7 @@ class AdminViewConfModel(models.Model):
     class Meta:
         db_table = 'admin_view_conf'
         unique_together = ('user', 'url_name')
+        permissions = [('edit_images', 'Can manage images')]  # ImageListView
 
     def get_selected_columns(self):
         if self.selected_columns:

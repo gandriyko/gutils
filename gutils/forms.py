@@ -25,9 +25,11 @@ def get_form_errors(form):
         return []
     errors = [_('Make sure that all fields are filled in correctly.')]
     for key, error in form.errors.items():
-        name = force_str(form.fields[key].label)
         error = error.as_text().replace('*', '')
-        errors.append('%s:%s' % (name, error))
+        if key in form.fields:
+            errors.append('%s:%s' % (force_str(form.fields[key].label), error))
+        else:  # an error of the whole form
+            errors.append(error.strip())
     return errors
 
 
@@ -203,8 +205,8 @@ class DateRangeField(forms.DateField):
         if not value or value.count(separator) != 1:
             return
         try:
-            date_from, date_to = value.strip().split(separator)
-        except IndexError:
+            date_from, date_to = [v.strip() for v in value.split(separator)]
+        except ValueError:
             raise ValidationError(self.error_messages['invalid'], code='invalid')
         for format in self.input_formats:
             try:
@@ -301,7 +303,7 @@ class DecimalField(forms.DecimalField):
 
     def __init__(self, max_value=None, min_value=None, *args, **kwargs):
         kwargs.setdefault('widget', forms.TextInput)
-        super(DecimalField, self).__init__(*args, **kwargs)
+        super(DecimalField, self).__init__(max_value=max_value, min_value=min_value, *args, **kwargs)
 
     def prepare_value(self, value):
         if value is None or value == '':

@@ -3,13 +3,15 @@ from django.http import Http404
 from django.apps import apps
 from django.urls import reverse
 from django.utils.encoding import smart_str
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
 from django.contrib import messages
-from django.utils.decorators import method_decorator
+from django.core.exceptions import FieldDoesNotExist
 from django.views.generic import View, TemplateView
 from django.shortcuts import redirect, get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
 from django.utils.translation import gettext_lazy as _
-from django.db.models import ProtectedError
+from django.db import transaction
+from django.db.models import BooleanField, ProtectedError
 from gutils.files import upload_file
 from gutils.querysets import get_realated_items
 from gutils.shortcuts import get_referer, get_same_site_url, response_json, close_view
@@ -30,10 +32,8 @@ logger = logging.getLogger(__name__)
 
 
 class ItemChangeView(PermissionMixin, View):
-
-    @method_decorator(csrf_exempt)
-    def dispatch(self, *args, **kwargs):
-        return super(ItemChangeView, self).dispatch(*args, **kwargs)
+    # Fields that give access to the site: they are changed only in the form of the user.
+    protected_fields = ('is_superuser', 'is_staff')
 
     def get_perms(self):
         model_path = self.kwargs['model_path']
@@ -43,12 +43,25 @@ class ItemChangeView(PermissionMixin, View):
             return model.EDIT_PERMISSIONS
         return ['%s.%s_%s' % (app_label, 'edit', model_name)]
 
+    def can_change(self, field):
+        """The field name comes from the URL: allow only a boolean field or a field with the method change_<field>."""
+        if field in self.protected_fields:
+            return False
+        if callable(getattr(self.model, 'change_%s' % field, None)):
+            return True
+        try:
+            return isinstance(self.model._meta.get_field(field), BooleanField)
+        except FieldDoesNotExist:
+            return False
+
     def post(self, request, *args, **kwargs):
         model_path = kwargs['model_path']
         app_label, model_name = model_path.split('.')
         self.model = apps.get_model(app_label=app_label, model_name=model_name)
-        obj = get_object_or_404(self.model, pk=kwargs['pk'])
         field = kwargs['field']
+        if not self.can_change(field):
+            raise Http404
+        obj = get_object_or_404(self.model, pk=kwargs['pk'])
         value = not getattr(obj, field)
         func = getattr(obj, 'change_%s' % field, None)
         try:
@@ -66,10 +79,6 @@ class ItemChangeView(PermissionMixin, View):
 class ItemDeleteView(PermissionMixin, TemplateView):
     template_name = 'gutils/item_delete.html'
     admin_login_url = False
-
-    @method_decorator(csrf_exempt)
-    def dispatch(self, *args, **kwargs):
-        return super(ItemDeleteView, self).dispatch(*args, **kwargs)
 
     def get_object(self):
         app_label, model_name = self.kwargs['model_path'].split('.')
@@ -94,12 +103,16 @@ class ItemDeleteView(PermissionMixin, TemplateView):
         self.get_object()
         timeout = 0
         try:
-            post_delete.send(self.object.__class__, request=self.request, instance=self.object)
-            self.object.delete()
-            messages.info(request, _('Item "%s" deleted.') % smart_str(self.object))
+            with transaction.atomic():
+                pk = self.object.pk
+                self.object.delete()
+                self.object.pk = pk  # Django clears it, but the receivers need it
+                post_delete.send(self.object.__class__, request=self.request, instance=self.object)
+            messages.info(request, mark_safe(_('Item "%s" deleted.') % escape(smart_str(self.object))))
         except ProtectedError as e:
-            messages.error(request, _('Impossible delete "%s". This element depended others.') % self.object)
-            messages.error(request, repr(e))
+            messages.error(request, mark_safe(_('Impossible delete "%s". This element depended others.') %
+                                              escape(self.object)))
+            messages.error(request, escape(repr(e)))
             timeout = 60 * 1000
         next_url = get_same_site_url(request, request.POST.get('next')) or '/admin'
         return close_view(self.request, next=next_url, timeout=timeout)
@@ -221,6 +234,7 @@ class AdminFileImportView(AdminFormView):
 
 class ImageListView(PermissionMixin, TemplateView):
     template_name = 'gutils/image_list.html'
+    perms = ('gutils.edit_images', )
     path = ''
     image_path = ''
     folder = ''

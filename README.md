@@ -127,6 +127,15 @@ Every setting is read only by the code named here. "None" means there is no defa
 these standard Django settings: `AUTH_USER_MODEL`, `DATABASES`, `DEBUG`, `FILE_UPLOAD_TEMP_DIR`, `INSTALLED_APPS`,
 `LANGUAGES`, `LANGUAGE_CODE`, `LOGIN_URL`, `MEDIA_ROOT`, `MEDIA_URL`, `SECRET_KEY`, `TIME_ZONE`.
 
+## Permissions of the admin views
+
+- `ImageListView` needs the permission `gutils.edit_images`. The migration `0002_edit_images_permission` adds it.
+- `ItemChangeView` changes only a `BooleanField` or a field with the method `change_<field>(user)` in the model. It never
+  changes `is_superuser` and `is_staff`.
+- To edit a column in `AdminListView`, a user needs `EDIT_PERMISSIONS` of the model, or `<app>.edit_<model>` without them.
+- The views that change and delete an item check the CSRF token. Run `collectstatic` after the update: `plugins.js`
+  sends the token.
+
 ## Visitor address
 
 `gutils.shortcuts.get_ip(request)` returns a valid IPv4 or IPv6 address in its normal form (at most 39 characters),

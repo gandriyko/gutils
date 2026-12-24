@@ -12,12 +12,20 @@ def cached(timeout=None, force_key=None):
 
         func_type = _func_type(func)
 
+        def get_key(args, kwargs):
+            """Return None for an object that is not saved: nothing tells it apart from the others."""
+            name, _args = _func_info(func, args)
+            if func_type == 'method' and not force_key and hasattr(args[0], 'pk'):
+                if args[0].pk is None:
+                    return None
+                name = '%s[%s]' % (name, args[0].pk)
+            return _cache_key(name, func_type, args, kwargs, force_key)
+
         @wraps(func)
         def wrapper(*args, **kwargs):
-            if not hasattr(wrapper, '_full_name'):
-                name, _args = _func_info(func, args)
-                wrapper._full_name = name
-            key = _cache_key(wrapper._full_name, func_type, args, kwargs, force_key)
+            key = get_key(args, kwargs)
+            if key is None:
+                return func(*args, **kwargs)
             value = cache.get(key)
             if value is None:
                 value = func(*args, **kwargs)
@@ -25,10 +33,10 @@ def cached(timeout=None, force_key=None):
             return value
 
         def invalidate(*args, **kwargs):
-            if not hasattr(wrapper, '_full_name'):
-                return
-            key = _cache_key(wrapper._full_name, 'function', args, kwargs)
-            cache.delete(key)
+            """For a method the first argument is the object: Order.total.invalidate(order)."""
+            key = get_key(args, kwargs)
+            if key is not None:
+                cache.delete(key)
 
         wrapper.invalidate = invalidate
         return wrapper
